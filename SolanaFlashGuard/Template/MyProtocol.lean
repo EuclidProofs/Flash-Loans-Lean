@@ -13,7 +13,8 @@ extracted via Charon + Aeneas).
 
 To pass `solana-flash-guard` CI:
 1. Model your protocol state + external Solana accounts (`StakePool`, `AMM`, `PythFeed`).
-2. Implement `FlashLoanSystem` (with unbounded flash-loan capital `B : Nat`).
+2. Implement `AtomicSystem` (attacker amounts unconstrained), or `FlashLoanSystem` if
+   you model the attacker's wallet, debt and flash-loan budget `B : Nat`.
 3. Discharge the relevant security theorems below with **ZERO `sorry`** and
    **ZERO custom axioms** (verified automatically by `lake exe audit-axioms`).
 -/
@@ -60,20 +61,21 @@ def exampleStep (s : ExampleVaultState) : ExampleAction → ExampleVaultState
       { s with vaultBuffer := s.vaultBuffer - deficit }
     else s
 
-instance : FlashLoanSystem ExampleVaultState ExampleAction where
+/-- `AtomicSystem`: the attacker is not budget-limited (every action takes an arbitrary
+    amount). If your model tracks the attacker's wallet and debt, instantiate
+    `FlashLoanSystem` instead and also prove `NoAtomicExtraction`
+    (see `Exploits/CommonFlashLoan/SameSlotRewardSniping.lean`). -/
+instance : AtomicSystem ExampleVaultState ExampleAction where
   step           := exampleStep
   actionSlot     := ExampleAction.slot
   protocolEquity := fun s => s.vaultBuffer
-  attackerWealth := fun _ => 0
-  withFlashLoan  := fun s _ => s
   valid          := fun _ => True
 
 /-- Example Protocol Proof: proves `ExampleVaultState` satisfies `EquityNonDecreasing`
-    under arbitrary unbounded flash loans, stake-pool donations, and slashing. -/
+    under swaps, stake-pool donations, and slashing of arbitrary size, in any order. -/
 theorem example_protocol_flash_loan_immune :
     EquityNonDecreasing ExampleVaultState ExampleAction := by
   apply equityNonDecreasing_of_step
-  · intro _ _ _; trivial
   · intro _ _ _; trivial
   · intro s a _
     cases a with

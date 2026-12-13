@@ -3,9 +3,9 @@
 An open-source **Lean 4 formal verification library, hostile Solana environment suite, and kernel axiom auditor** for proving Solana DeFi protocols immune to flash-loan and atomic composability exploits.
 
 - **Pure Lean 4 (zero Mathlib download):** builds in seconds with `lake build`.
-- **Unbounded Flash-Loan Adversary (`∀ B : Nat`):** proves immunity across *all* flash-loan budgets and *all* same-slot instruction sequences—not just bounded fuzzer inputs.
+- **Unbounded Adversary, Two Honest Levels:** in an `AtomicSystem` every action takes an arbitrary `Nat` amount and nothing checks it against a balance, so equity proofs hold for *every* flash-loan size and *every* same-slot instruction sequence. In a `FlashLoanSystem` the attacker's wallet and debt are modelled and the budget is explicit (`∀ B : Nat`), so `NoAtomicExtraction` is a statement about the attacker's own net wealth.
 - **Hostile External Solana Models:** models SPL/Sanctum stake pools (with permissionless SOL donations & slashing), Raydium/Orca constant-product AMMs, Pyth confidence bands, and SPL vaults *without* fake "prices stay smooth" axioms.
-- **Built-in Kernel Axiom Auditor (`lake exe audit-axioms`):** automatically fails CI if any proof contains `sorry` or sneaks in a custom unverified `axiom`.
+- **Axiom Audit + Kernel Replay:** `lake exe audit-axioms` fails CI if a registered theorem contains `sorry` or a custom `axiom`; `lake check` then replays *every* declaration through the Lean kernel from an export, which also rejects proofs forged with the kernel check switched off (the axiom audit alone cannot see those).
 
 ---
 
@@ -39,8 +39,11 @@ An open-source **Lean 4 formal verification library, hostile Solana environment 
 # 1. Build all modules & proofs (requires elan / Lean 4)
 lake build
 
-# 2. Run the automated kernel axiom auditor (fails if any `sorry` or custom axiom exists)
+# 2. Run the axiom auditor (fails if a registered theorem uses `sorry` or a custom axiom)
 lake exe audit-axioms
+
+# 3. Replay everything through the kernel (Linux with bubblewrap; this is what CI runs)
+lake check
 ```
 
 ---
@@ -49,8 +52,8 @@ lake exe audit-axioms
 
 1. Copy [`SolanaFlashGuard/Template/MyProtocol.lean`](SolanaFlashGuard/Template/MyProtocol.lean).
 2. Model your protocol's core pricing/accounting state machine—or translate your pure Rust math crate directly into Lean 4 via **Charon + Aeneas** (see [`docs/SOLANA_AENEAS_INTEGRATION.md`](docs/SOLANA_AENEAS_INTEGRATION.md)).
-3. Instantiate `FlashLoanSystem` paired with the hostile external environments (`StakePool`, `ConstantProductAMM`, `PythFeed`, `TokenVault`).
-4. Add your safety theorems to `AuditRunner.lean` and run `lake build && lake exe audit-axioms`.
+3. Instantiate `AtomicSystem` paired with the hostile external environments (`StakePool`, `ConstantProductAMM`, `PythFeed`, `TokenVault`) and prove `EquityNonDecreasing`. If your model tracks the attacker's wallet and debt, instantiate `FlashLoanSystem` instead and also prove `NoAtomicExtraction`. Do not give `FlashLoanSystem` a constant `attackerWealth`: the theorem would hold trivially.
+4. Add your safety theorems to `AuditRunner.lean` and run `lake build && lake exe audit-axioms && lake check`.
 
 ---
 
@@ -66,7 +69,7 @@ solana-flash-guard/
 │   ├── Core/
 │   │   ├── FixedPoint.lean                  # Exact Nat floor/ceil math & rounding lemmas
 │   │   ├── Slot.lean                        # Solana Slot, Epoch (432_000 slots), TxContext
-│   │   ├── FlashLoan.lean                   # Unbounded flash-loan adversary & lifting theorems
+│   │   ├── FlashLoan.lean                   # AtomicSystem / FlashLoanSystem & lifting theorems
 │   │   └── AxiomAudit.lean                  # Kernel `collectAxioms` checker
 │   ├── Environments/
 │   │   ├── StakePool.lean                   # Hostile SPL/Sanctum stake pool (donate + slash)
@@ -80,7 +83,7 @@ solana-flash-guard/
 │       └── MyProtocol.lean                  # Ready-to-copy protocol verification template
 ├── docs/
 │   └── SOLANA_AENEAS_INTEGRATION.md         # Connecting Anchor/Rust via Charon + Aeneas
-└── .github/workflows/verify.yml             # CI workflow running build + axiom audit
+└── .github/workflows/verify.yml             # CI: build, axiom audit, kernel replay, forged-proof canary
 ```
 
 ## License
