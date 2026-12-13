@@ -1,4 +1,4 @@
-name: Verify Lean 4 Proofs & Axiom Audit
+name: Verify Lean 4 Proofs (build, axiom audit, kernel replay)
 
 on:
   push:
@@ -18,8 +18,39 @@ jobs:
           curl https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh -sSf | sh -s -- -y --default-toolchain none
           echo "$HOME/.elan/bin" >> $GITHUB_PATH
 
+      - name: Install bubblewrap (sandbox used by lake check)
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y bubblewrap
+          # Ubuntu 24.04 runners restrict unprivileged user namespaces, which bwrap needs.
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 || true
+
       - name: Build all Lean 4 proofs (zero warnings / zero errors)
         run: lake build
 
-      - name: Run Kernel Axiom Auditor (zero sorry / zero custom axioms)
+      - name: Run Axiom Auditor (zero sorry / zero custom axioms in registered theorems)
         run: lake exe audit-axioms
+
+      - name: Replay every declaration through the Lean kernel
+        run: lake check
+
+  forged-proof-canary:
+    # Proves the guard works: a forged proof of a false statement must be rejected.
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install elan (Lean 4 toolchain manager)
+        run: |
+          curl https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh -sSf | sh -s -- -y --default-toolchain none
+          echo "$HOME/.elan/bin" >> $GITHUB_PATH
+
+      - name: Install bubblewrap (sandbox used by lake check)
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y bubblewrap
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 || true
+
+      - name: Plant a forged proof and require lake check to reject it
+        run: scripts/forged-proof-canary.sh
