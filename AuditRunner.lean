@@ -8,6 +8,10 @@ Run via `lake exe audit-axioms`.
 Verifies every registered exploit counterexample and protocol safety theorem in
 `SolanaFlashGuard`, failing with exit code `1` if ANY theorem uses `sorryAx` or
 any non-standard / custom `axiom`.
+
+This audit reads axioms from compiled `.olean` files; it does not re-check proofs.
+A declaration added with `debug.skipKernelTC` shows no axioms here. CI therefore also
+runs `lake check`, which replays every declaration through the kernel.
 -/
 
 open Lean
@@ -61,6 +65,9 @@ def auditedTheorems : List (String × Name) := [
   -- 9. Same-Slot Flash-Stake Reward & Governance Sniping
   ("Common #9 (Exploit)", ``SolanaFlashGuard.Exploits.CommonFlashLoan.same_slot_sniping_exploit_exists),
   ("Common #9 (Fixed)",   ``SolanaFlashGuard.Exploits.CommonFlashLoan.slot_snapshot_eliminates_flash_sniping),
+  ("Common #9 (Loan Neutral)",   ``SolanaFlashGuard.Exploits.CommonFlashLoan.flashLoan_wealth_neutral),
+  ("Common #9 (Budget Is Real)", ``SolanaFlashGuard.Exploits.CommonFlashLoan.flashLoan_raises_stake_capacity),
+  ("Common #9 (No Extraction)",  ``SolanaFlashGuard.Exploits.CommonFlashLoan.gated_stake_no_atomic_extraction),
 
   -- 10. Solana CPI / Cross-Instruction Account-Desync & Reentrancy
   ("Common #10 (Exploit)",    ``SolanaFlashGuard.Exploits.CommonFlashLoan.mid_tx_desync_exploit_exists),
